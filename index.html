@@ -300,6 +300,7 @@ async function afterLogin(user){
   $('whoEmail').textContent = user.email + ' · ' + (me.role === 'admin' ? 'أدمن' : me.role === 'editor' ? 'محرر' : 'مشاهد');
   $('usersBtn').classList.toggle('hidden', me.role !== 'admin');
   $('addBtn').classList.toggle('hidden', me.role === 'viewer');
+  $('importBtn').classList.toggle('hidden', me.role === 'viewer');
   $('login').classList.add('hidden'); $('noaccess').classList.add('hidden'); $('app').classList.remove('hidden');
   await loadClients();
 }
@@ -352,14 +353,29 @@ $('signOut2').addEventListener('click', signOut);
 
 /* ---------- data ---------- */
 async function loadClients(){
-  const { data, error } = await sb.from('clients')
-    .select('id,name,category,phone,phone_norm,page_url,status,message,notes,follow_up,last_contact,archived,created_by,created_at,updated_by,updated_at')
-    .order('created_at', { ascending:true })
-    .limit(2000);
+  let all = [], from = 0, error = null;
+  const PAGE = 500;
+  while(true){
+    const res = await sb.from('clients')
+      .select('id,name,category,phone,phone_norm,page_url,status,message,notes,follow_up,last_contact,archived,created_by,created_at,updated_by,updated_at')
+      .order('created_at', { ascending:true })
+      .order('id', { ascending:true })
+      .range(from, from + PAGE - 1);
+    if(res.error){ error = res.error; break; }
+    all = all.concat(res.data || []);
+    if(!res.data || res.data.length < PAGE) break;
+    from += PAGE;
+  }
   if(error){ toast('خطأ في تحميل البيانات: ' + error.message); return; }
-  clients = data || [];
-  const { data: imgs } = await sb.from('client_images').select('client_id,data');
-  imgMap = {}; (imgs||[]).forEach(i => { imgMap[i.client_id] = i.data; });
+  clients = all;
+  imgMap = {};
+  { let f = 0; const P = 200;
+    while(true){
+      const { data: imgs } = await sb.from('client_images').select('client_id,data').order('client_id', { ascending:true }).range(f, f + P - 1);
+      (imgs||[]).forEach(i => { imgMap[i.client_id] = i.data; });
+      if(!imgs || imgs.length < P) break;
+      f += P;
+    } }
   renderCats();
   render();
 }
